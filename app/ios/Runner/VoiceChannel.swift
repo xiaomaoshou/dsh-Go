@@ -182,11 +182,24 @@ final class VoiceChannel: NSObject, FlutterStreamHandler {
 private final class RecognizerSession: VoiceSession {
   let audioFailure = 3
 
+  /// What the one retry off the phone can replay. The on-device model can fail
+  /// only at the end of what was already said, so the tap's audio is kept.
+  private static let replaySeconds = 30
+
   private let recognizer: SFSpeechRecognizer
   private let emit: VoiceEmit
   private let microphone = Microphone()
-  private let request = SFSpeechAudioBufferRecognitionRequest()
+  /// The tap appends on the audio thread while the main thread ends or replaces
+  /// the request, so both sides take this lock.
+  private let lock = NSLock()
+  private var request = SFSpeechAudioBufferRecognitionRequest()
+  private var replay: [AVAudioPCMBuffer] = []
+  private var replayFrames = 0
   private var task: SFSpeechRecognitionTask?
+  /// A cancelled task's late callback must not end the retried one.
+  private var attempt = 0
+  private var inputEnded = false
+  private var retried = false
   private var over = false
 
   init(recognizer: SFSpeechRecognizer, emit: @escaping VoiceEmit) {
@@ -202,51 +215,130 @@ private final class RecognizerSession: VoiceSession {
 
   func start() throws {
     request.shouldReportPartialResults = true
-    // On the phone when it can be: what's said stays here.
+    // On the phone when it can be: what's said stays here. `supports…` says the
+    // phone could recognize locally, not that its model is there, so a failure
+    // falls back to the service below instead of being reported as "no speech".
     request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
-    try microphone.start { [request = self.request, emit = self.emit] buffer in
-      request.append(buffer)
+    try microphone.start { [weak self, emit = self.emit] buffer in
+      self?.append(buffer)
       let level = inputLevel(buffer)
       onMain { emit(["type": "level", "value": level]) }
     }
-    task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-      onMain { self?.heard(result, error) }
-    }
+    listen()
   }
 
   /// The final text arrives as an event, as it does on Android.
   func finish(_ result: @escaping FlutterResult) {
     microphone.stop()
+    inputEnded = true
+    lock.lock()
     request.endAudio()
+    lock.unlock()
     result(nil)
   }
 
   func discard() {
     over = true
     microphone.stop()
+    lock.lock()
     request.endAudio()
+    replay = []
+    replayFrames = 0
+    lock.unlock()
     task?.cancel()
     task = nil
   }
 
-  private func heard(_ result: SFSpeechRecognitionResult?, _ error: Error?) {
-    guard !over else { return }
+  /// The audio thread: what the tap heard, and a copy to replay after a retry.
+  private func append(_ buffer: AVAudioPCMBuffer) {
+    lock.lock()
+    defer { lock.unlock() }
+    request.append(buffer)
+    guard request.requiresOnDeviceRecognition, let kept = Self.snapshot(buffer) else { return }
+    replay.append(kept)
+    replayFrames += Int(buffer.frameLength)
+    let limit = Int(buffer.format.sampleRate) * Self.replaySeconds
+    while replayFrames > limit, replay.count > 1 {
+      replayFrames -= Int(replay.removeFirst().frameLength)
+    }
+  }
+
+  private func listen() {
+    let current = attempt
+    task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+      onMain { self?.heard(result, error, attempt: current) }
+    }
+  }
+
+  private func heard(_ result: SFSpeechRecognitionResult?, _ error: Error?, attempt: Int) {
+    guard !over, attempt == self.attempt else { return }
     if let result, !result.isFinal {
       return emit(["type": "partial", "text": result.bestTranscription.formattedString])
     }
+    // Nothing heard yet, and the phone's own model could not run: the same
+    // recording gets one more try off the phone.
+    if result == nil, let error, retryOffDevice(error) { return }
     discard()
     if let result {
       emit(["type": "final", "text": result.bestTranscription.formattedString])
+    } else if let error {
+      let ns = error as NSError
+      // `raw` and `domain` are for the next report; Dart reads only `code`.
+      emit(["type": "error", "code": Self.code(ns), "raw": ns.code, "domain": ns.domain])
     } else {
-      emit(["type": "error", "code": error.map(Self.code) ?? 7])
+      emit(["type": "error", "code": 7])
     }
     emit(["type": "end"])
+  }
+
+  /// `kAFAssistantErrorDomain` codes that mean the on-device model could not run
+  /// (1101: no local model; 1103/1107: the service was unavailable). One retry
+  /// off the phone, so only a second failure is reported.
+  private func retryOffDevice(_ error: Error) -> Bool {
+    let code = (error as NSError).code
+    guard !retried, request.requiresOnDeviceRecognition,
+      code == 1101 || code == 1103 || code == 1107 else { return false }
+    retried = true
+    attempt += 1
+    task?.cancel()
+    task = nil
+    let next = SFSpeechAudioBufferRecognitionRequest()
+    next.shouldReportPartialResults = true
+    next.requiresOnDeviceRecognition = false
+    // Held across the replay so the tap cannot append newer audio in front of it.
+    lock.lock()
+    for buffer in replay { next.append(buffer) }
+    replay = []
+    replayFrames = 0
+    if inputEnded { next.endAudio() }
+    request = next
+    lock.unlock()
+    listen()
+    return true
+  }
+
+  /// The engine reuses the tap's buffer once the tap returns.
+  private static func snapshot(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+    guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength) else { return nil }
+    copy.frameLength = buffer.frameLength
+    let source = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+    let target = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+    guard source.count == target.count else { return nil }
+    for index in 0..<source.count {
+      let from = source[index]
+      let into = target[index]
+      guard let data = from.mData, let room = into.mData, into.mDataByteSize >= from.mDataByteSize else { return nil }
+      memcpy(room, data, Int(from.mDataByteSize))
+    }
+    return copy
   }
 
   /// `kAFAssistantErrorDomain`'s codes as the `SpeechRecognizer.ERROR_*` ones Dart's
   /// messages are keyed on.
   private static func code(_ error: Error) -> Int {
     switch (error as NSError).code {
+    case 1101: return 16  // The phone's on-device model isn't there.
+    case 1103, 1107: return 2  // Retry: the service was briefly unavailable.
     case 1110: return 7  // No speech detected.
     case 1700: return 9  // Not authorized.
     case 203: return 2  // Retry: the service couldn't be reached.

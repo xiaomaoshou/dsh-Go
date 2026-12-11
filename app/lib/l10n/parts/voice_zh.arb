@@ -10,6 +10,7 @@
   "voiceChooseSystem": "请在系统设置中选择语音识别服务",
   "voiceConfigureEngine": "请先在语音设置里下载语音模型",
   "voiceConfigureEither": "系统识别用不了，可以在语音设置里下载语音模型",
+  "voiceSystemUnavailableIos": "系统语音识别暂时用不了，可以改用键盘输入或稍后再试",
   "voiceErrorNetworkTimeout": "语音识别连接超时，请检查网络",
   "voiceErrorNetwork": "语音识别网络连接失败",
   "voiceErrorAudio": "语音录音失败，请检查麦克风",
@@ -25,6 +26,7 @@
   "voiceErrorLanguageUnavailable": "请先在语音服务中下载这种语言",
   "voiceErrorSupportCheck": "语音服务不支持检查识别能力",
   "voiceErrorDownloadEvents": "语音服务不支持查询模型下载进度",
+  "voiceErrorOnDeviceUnavailable": "这台手机的语音识别暂时不可用，请稍后再试",
   "voiceErrorUnknown": "语音服务返回错误 {code}，请更换识别服务",
   "@voiceErrorUnknown": {
     "placeholders": {

@@ -58,6 +58,9 @@ String voiceErrorText(int code) => switch (code) {
   13 => appL10n.voiceErrorLanguageUnavailable,
   14 => appL10n.voiceErrorSupportCheck,
   15 => appL10n.voiceErrorDownloadEvents,
+  // The phone's own speech model could not run (iOS: kAFAssistantErrorDomain
+  // 1101, VoiceChannel.swift). Downloading a model is not offered there.
+  16 => appL10n.voiceErrorOnDeviceUnavailable,
   VoiceError.recorderFailed => appL10n.chatVoiceMicrophoneFailed,
   _ => appL10n.voiceErrorUnknown(code),
 };
@@ -102,7 +105,11 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(refresh());
   }
 
-  String get _noRecognizer => _harmony() ? appL10n.harmonyVoiceSystemUnavailable : appL10n.voiceConfigureEither;
+  String get _noRecognizer => _harmony()
+      ? appL10n.harmonyVoiceSystemUnavailable
+      : wordsForIos
+      ? appL10n.voiceSystemUnavailableIos
+      : appL10n.voiceConfigureEither;
 
   static Future<VoiceMode> _automatic() async => VoiceMode.auto;
   static bool _noModel() => false;
@@ -553,7 +560,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _fallback(int operation) async {
+  Future<void> _fallback(int operation, int code) async {
     _fallbackTried = true;
     _switching = true;
     _engine = null;
@@ -561,8 +568,9 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     _finalTimeout = null;
     unawaited(_events?.cancel());
     _events = null;
-    _restoreDraft();
-    _heard = '';
+    // Not rolled back yet: with nowhere to fall back to, what was already heard
+    // is all there is, and restoring the draft would throw it away.
+    final heard = _heard;
     _setPhase(VoicePhase.starting);
     try {
       await bridge.cancel();
@@ -576,10 +584,19 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     final target = await _readCatalog(_runClient, _runGeneration);
     if (!_current(operation)) return;
     if (target == null) {
+      // Nowhere to fall back to. What was heard is all there is, so it stays
+      // (iOS has no voice model to download; the message names the failure).
+      if (heard.trim().isEmpty) {
+        _restoreDraft();
+      } else if (_apply(heard, provisional: false)) {
+        onRecognized?.call();
+      }
       _finish();
-      _say(VoiceMessage(_noRecognizer, change: true));
+      _say(VoiceMessage(heard.trim().isEmpty ? _noRecognizer : voiceErrorText(code), change: true));
       return;
     }
+    _restoreDraft();
+    _heard = '';
     await _startRecorder(operation, target, fallback: true);
   }
 
@@ -688,7 +705,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
         _runMode == VoiceMode.auto &&
         !_fallbackTried &&
         (VoiceError.canFallback(code) || code == VoiceError.permission)) {
-      unawaited(_fallback(operation));
+      unawaited(_fallback(operation, code));
       return;
     }
     final heard = _heard;

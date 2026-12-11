@@ -7,6 +7,7 @@ import 'package:dsh_app/state/voice_settings.dart';
 import 'package:dsh_app/ui/chat/voice/voice_bridge.dart';
 import 'package:dsh_app/ui/chat/voice/voice_controller.dart';
 import 'package:dsh_client/dsh_client.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,6 +69,14 @@ void main() {
     testWidgets('on Android: choose a service, or download the model', (tester) async {
       expect(await said(tester, VoiceMode.system, harmony: false), zh.voiceChooseSystem);
       expect(await said(tester, VoiceMode.auto, harmony: false), zh.voiceConfigureEither);
+    });
+
+    // iOS hides the voice-model card, so pointing the user at a download there
+    // sends them to a setting that does not exist.
+    testWidgets('on iOS: no voice model to download, so do not point at one', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      expect(await said(tester, VoiceMode.auto, harmony: false), zh.voiceSystemUnavailableIos);
     });
   });
 
