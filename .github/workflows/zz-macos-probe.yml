@@ -1,0 +1,17 @@
+name: macos runner probe
+on:
+  push:
+    branches: ['probe/**']
+    paths: ['.github/workflows/zz-macos-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - run: sw_vers && xcodebuild -version
