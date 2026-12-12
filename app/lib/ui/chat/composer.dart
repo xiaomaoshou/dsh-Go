@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -24,6 +25,7 @@ import '../pets/pet_perch.dart';
 import '../settings/voice_settings_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import 'voice/hold_to_talk.dart';
 import 'voice/voice_controller.dart';
 import 'voice/voice_widgets.dart';
 import 'widgets/quote_chip.dart' show ClosingTrayChild;
@@ -232,6 +234,157 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
 
   bool get _typing => (widget.focusNode?.hasFocus ?? false) && !_keyboardDown;
 
+  // 按住说话:手指从按下到松开始终由输入条上的长按识别器拿着,浮层只负责画。
+  // 草稿空着才允许——有字的时候长按是选字。
+
+  /// 手指还按着。
+  final _holdLive = ValueNotifier<bool>(false);
+
+  /// 浮层挂着,含松手后等这一轮转写落地的这段时间;这段时间输入条让位。
+  final _holdLayer = ValueNotifier<bool>(false);
+
+  /// 松手时手指停在哪一边。
+  final _holdChoice = ValueNotifier<HoldChoice>(HoldChoice.none);
+
+  OverlayEntry? _holdEntry;
+
+  /// 松手时选了发送:等这一轮转写落进草稿再发。
+  bool _holdSend = false;
+
+  /// 松手时还没开始听(phase 仍是 starting):等它开始再停。
+  bool _holdPendingStop = false;
+
+  /// 手指已经滑离输入条够远,两颗胶囊可以选了。
+  bool _holdArmed = false;
+
+  /// 手指往上滑这么远,两颗胶囊才可以被选。
+  static const _holdArm = 72.0;
+
+  /// 胶囊可以选之后,手指左右滑这么远才算选中。
+  static const _holdPick = 56.0;
+
+  /// 草稿里有字时长按是选字,不归这里。
+  bool _holdAllowsPointer() => widget.voice != null && widget.controller.text.trim().isEmpty;
+
+  void _holdStart(LongPressStartDetails details) {
+    final voice = widget.voice;
+    if (voice == null || !_holdAllowsPointer() || !voice.available || voice.active || widget.busy) return;
+    if (_holdEntry != null) return;
+    _holdSend = false;
+    _holdPendingStop = false;
+    _holdChoice.value = HoldChoice.none;
+    _holdArmed = false;
+    _holdLive.value = true;
+    Feel.press();
+    widget.focusNode?.unfocus();
+    _showHoldLayer(voice);
+    unawaited(voice.start());
+  }
+
+  void _holdMove(LongPressMoveUpdateDetails details) {
+    if (_holdEntry == null) return;
+    final offset = details.offsetFromOrigin;
+    if (!_holdArmed && offset.dy <= -_holdArm) {
+      _holdArmed = true;
+      Feel.tick();
+    }
+    final choice = !_holdArmed
+        ? HoldChoice.none
+        : offset.dx <= -_holdPick
+        ? HoldChoice.cancel
+        : offset.dx >= _holdPick
+        ? HoldChoice.edit
+        : HoldChoice.none;
+    if (choice == _holdChoice.value) return;
+    if (choice != HoldChoice.none) Feel.tick();
+    _holdChoice.value = choice;
+  }
+
+  void _holdEnd(LongPressEndDetails details) {
+    final voice = widget.voice;
+    if (_holdEntry == null || voice == null) return;
+    final choice = _holdChoice.value;
+    _holdLive.value = false;
+    _holdArmed = false;
+    switch (choice) {
+      case HoldChoice.cancel:
+        _holdChoice.value = HoldChoice.none;
+        Feel.thud();
+        _dismissHoldLayer();
+        unawaited(voice.cancel());
+      case HoldChoice.edit:
+        _holdChoice.value = HoldChoice.none;
+        _holdSend = false;
+        Feel.tick();
+        _stopHoldVoice(voice);
+        if (!voice.active) _closeHold();
+      case HoldChoice.none:
+        _holdSend = true;
+        _stopHoldVoice(voice);
+        if (!voice.active) _closeHold();
+    }
+  }
+
+  void _stopHoldVoice(VoiceInputController voice) {
+    switch (voice.phase) {
+      case VoicePhase.listening:
+        voice.stop();
+      case VoicePhase.starting:
+        _holdPendingStop = true;
+      case VoicePhase.idle || VoicePhase.transcribing:
+        break;
+    }
+  }
+
+  /// 这一轮语音走完了:该发的发出去,然后把浮层收掉。
+  void _holdVoiceChanged() {
+    final voice = widget.voice;
+    if (voice == null || _holdEntry == null) return;
+    if (_holdPendingStop && voice.phase == VoicePhase.listening) {
+      _holdPendingStop = false;
+      voice.stop();
+      return;
+    }
+    if (voice.active) return;
+    _closeHold();
+  }
+
+  void _closeHold() {
+    final send = _holdSend;
+    _holdSend = false;
+    _holdLive.value = false;
+    _holdArmed = false;
+    _holdChoice.value = HoldChoice.none;
+    _dismissHoldLayer();
+    // 什么都没听清时草稿还是空的:那就没什么可发的。
+    if (send && widget.controller.text.trim().isNotEmpty) scheduleMicrotask(_send);
+  }
+
+  void _showHoldLayer(VoiceInputController voice) {
+    if (_holdEntry != null) return;
+    final entry = OverlayEntry(
+      builder: (_) => HoldToTalkLayer(
+        voice: voice,
+        input: widget.controller,
+        live: _holdLive,
+        choice: _holdChoice,
+      ),
+    );
+    Overlay.of(context, rootOverlay: true).insert(entry);
+    _holdEntry = entry;
+    _holdLayer.value = true;
+  }
+
+  void _dismissHoldLayer() {
+    final entry = _holdEntry;
+    if (entry == null) return;
+    _holdEntry = null;
+    _holdPendingStop = false;
+    _holdLayer.value = false;
+    entry.remove();
+    entry.dispose();
+  }
+
   void _clearHiddenKeyboardFocus() {
     if (_keyboardDown && (widget.focusNode?.hasFocus ?? false)) {
       widget.focusNode!.unfocus();
@@ -400,6 +553,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
     super.initState();
     widget.controller.addListener(_draftChanged);
     widget.voice?.onMessage = _voiceMessage;
+    widget.voice?.addListener(_holdVoiceChanged);
     widget.focusNode?.addListener(_focusChanged);
   }
 
@@ -435,7 +589,9 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
       if (oldWidget.voice?.onMessage == _voiceMessage) {
         oldWidget.voice?.onMessage = null;
       }
+      oldWidget.voice?.removeListener(_holdVoiceChanged);
       widget.voice?.onMessage = _voiceMessage;
+      widget.voice?.addListener(_holdVoiceChanged);
     }
   }
 
@@ -447,6 +603,11 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
     _footerFade.dispose();
     _open.dispose();
     _openController.dispose();
+    widget.voice?.removeListener(_holdVoiceChanged);
+    _dismissHoldLayer();
+    _holdLive.dispose();
+    _holdLayer.dispose();
+    _holdChoice.dispose();
     if (widget.voice?.onMessage == _voiceMessage) {
       widget.voice?.onMessage = null;
     }
@@ -500,7 +661,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
 
     // The chat page's pet stands on the composer's top edge (outside a pet
     // stage this is a plain pass-through).
-    return PetPerch(
+    final perch = PetPerch(
       kind: PerchKind.composer,
       child: _ComposerGlass(
         open: widget.footer == null ? null : _open,
@@ -564,52 +725,66 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                     ),
                     child: KeyedSubtree(key: ValueKey(dictating), child: leading),
                   );
-            final field = Focus(
-              key: _fieldKey,
-              canRequestFocus: false,
-              skipTraversal: true,
-              onKeyEvent: _hardwareKey,
-              onFocusChange: (hasFocus) {
-                if (!hasFocus) _lastEscape = null;
-              },
+            final field = RawGestureDetector(
+              behavior: HitTestBehavior.translucent,
+              gestures: voice == null
+                  ? const <Type, GestureRecognizerFactory>{}
+                  : <Type, GestureRecognizerFactory>{
+                      _HoldRecognizer: GestureRecognizerFactoryWithHandlers<_HoldRecognizer>(
+                        () => _HoldRecognizer(allowed: _holdAllowsPointer),
+                        (recognizer) => recognizer
+                          ..onLongPressStart = _holdStart
+                          ..onLongPressMoveUpdate = _holdMove
+                          ..onLongPressEnd = _holdEnd,
+                      ),
+                    },
               child: Focus(
+                key: _fieldKey,
                 canRequestFocus: false,
                 skipTraversal: true,
-                onKeyEvent: widget.onKeyEvent,
-                child: TextField(
-                  groupId: widget.groupId,
-                  controller: widget.controller,
-                  focusNode: widget.focusNode,
-                  contentInsertionConfiguration: switch (widget.onContentInserted) {
-                    final onInserted? => ContentInsertionConfiguration(
-                      onContentInserted: onInserted,
-                      allowedMimeTypes: const ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
+                onKeyEvent: _hardwareKey,
+                onFocusChange: (hasFocus) {
+                  if (!hasFocus) _lastEscape = null;
+                },
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: widget.onKeyEvent,
+                  child: TextField(
+                    groupId: widget.groupId,
+                    controller: widget.controller,
+                    focusNode: widget.focusNode,
+                    contentInsertionConfiguration: switch (widget.onContentInserted) {
+                      final onInserted? => ContentInsertionConfiguration(
+                        onContentInserted: onInserted,
+                        allowedMimeTypes: const ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
+                      ),
+                      null => null,
+                    },
+                    readOnly: dictating || phase == VoicePhase.starting,
+                    minLines: 1,
+                    maxLines: widget.maxLines,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: textStyle,
+                    cursorColor: theme.colorScheme.primary,
+                    decoration: InputDecoration(
+                      hintText: hint,
+                      hintMaxLines: 1,
+                      hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                        fontSize: _fontSize,
+                        color: dsh.textTertiary,
+                        height: 1.45,
+                      ),
+                      filled: false,
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: textPad),
                     ),
-                    null => null,
-                  },
-                  readOnly: dictating || phase == VoicePhase.starting,
-                  minLines: 1,
-                  maxLines: widget.maxLines,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: textStyle,
-                  cursorColor: theme.colorScheme.primary,
-                  decoration: InputDecoration(
-                    hintText: hint,
-                    hintMaxLines: 1,
-                    hintStyle: theme.textTheme.bodyLarge?.copyWith(
-                      fontSize: _fontSize,
-                      color: dsh.textTertiary,
-                      height: 1.45,
-                    ),
-                    filled: false,
-                    isDense: true,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: textPad),
                   ),
                 ),
               ),
@@ -786,6 +961,19 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
           },
         ),
       ),
+    );
+    // 按住说话时整条让位给浮层:只淡出,不塌陷,免得底下那行按键透出来。
+    return ValueListenableBuilder<bool>(
+      valueListenable: _holdLayer,
+      builder: (context, layer, child) => IgnorePointer(
+        ignoring: layer,
+        child: AnimatedOpacity(
+          opacity: layer ? 0 : 1,
+          duration: AppMotion.of(context, AppMotion.quick),
+          child: child,
+        ),
+      ),
+      child: perch,
     );
   }
 }
@@ -1202,4 +1390,16 @@ class _FluidKeySwap extends StatelessWidget {
       );
     },
   );
+}
+
+/// Long-press recognizer for hold-to-talk: it only takes a pointer while the draft
+/// is empty, so a press on a draft with text stays with the field's own selection.
+class _HoldRecognizer extends LongPressGestureRecognizer {
+  _HoldRecognizer({required this.allowed})
+    : super(duration: const Duration(milliseconds: 380));
+
+  final bool Function() allowed;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) => allowed() && super.isPointerAllowed(event);
 }

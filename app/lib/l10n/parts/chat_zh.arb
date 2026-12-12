@@ -781,5 +781,8 @@
         "type": "String"
       }
     }
-  }
+  },
+  "chatHoldReleaseToSend": "松手 发送",
+  "chatHoldReleaseToCancel": "松手 取消",
+  "chatHoldReleaseToEdit": "松手 编辑"
 }

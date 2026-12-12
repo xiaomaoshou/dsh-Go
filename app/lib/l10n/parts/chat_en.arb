@@ -323,5 +323,8 @@
   "chatGoalStateSemantics": "Goal, {objective}, {state}",
   "chatTodoItemSemantics": "{content}, {state}",
   "chatMentionSemantics": "{kind}: {label}",
-  "chatArtifactSemantics": "{name}, {description}"
+  "chatArtifactSemantics": "{name}, {description}",
+  "chatHoldReleaseToSend": "Release to send",
+  "chatHoldReleaseToCancel": "Release to cancel",
+  "chatHoldReleaseToEdit": "Release to edit"
 }

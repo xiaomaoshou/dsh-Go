@@ -5259,6 +5259,15 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get chatHoldReleaseToSend => 'Release to send';
+
+  @override
+  String get chatHoldReleaseToCancel => 'Release to cancel';
+
+  @override
+  String get chatHoldReleaseToEdit => 'Release to edit';
+
+  @override
   String get commonCancel => 'Cancel';
 
   @override
@@ -31966,6 +31975,10 @@ class L10nEn extends L10n {
   String get voiceConfigureEither => 'The phone’s service isn’t available. Download the voice model in voice settings.';
 
   @override
+  String get voiceSystemUnavailableIos =>
+      'The phone’s speech recognition isn’t available right now. Type it instead, or try again later.';
+
+  @override
   String get voiceErrorNetworkTimeout => 'Speech recognition timed out. Check your connection.';
 
   @override
@@ -32009,6 +32022,10 @@ class L10nEn extends L10n {
 
   @override
   String get voiceErrorDownloadEvents => 'The speech service cannot report model download progress';
+
+  @override
+  String get voiceErrorOnDeviceUnavailable =>
+      'This phone’s speech recognition isn’t available right now. Try again later.';
 
   @override
   String voiceErrorUnknown(int code) {

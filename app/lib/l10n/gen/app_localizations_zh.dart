@@ -4940,6 +4940,15 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get chatHoldReleaseToSend => '松手 发送';
+
+  @override
+  String get chatHoldReleaseToCancel => '松手 取消';
+
+  @override
+  String get chatHoldReleaseToEdit => '松手 编辑';
+
+  @override
   String get commonCancel => '取消';
 
   @override
@@ -30382,6 +30391,9 @@ class L10nZh extends L10n {
   String get voiceConfigureEither => '系统识别用不了，可以在语音设置里下载语音模型';
 
   @override
+  String get voiceSystemUnavailableIos => '系统语音识别暂时用不了，可以改用键盘输入或稍后再试';
+
+  @override
   String get voiceErrorNetworkTimeout => '语音识别连接超时，请检查网络';
 
   @override
@@ -30425,6 +30437,9 @@ class L10nZh extends L10n {
 
   @override
   String get voiceErrorDownloadEvents => '语音服务不支持查询模型下载进度';
+
+  @override
+  String get voiceErrorOnDeviceUnavailable => '这台手机的语音识别暂时不可用，请稍后再试';
 
   @override
   String voiceErrorUnknown(int code) {

@@ -9104,6 +9104,24 @@ abstract class L10n {
   /// **'{name}，{description}'**
   String chatArtifactSemantics(String name, String description);
 
+  /// No description provided for @chatHoldReleaseToSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'松手 发送'**
+  String get chatHoldReleaseToSend;
+
+  /// No description provided for @chatHoldReleaseToCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'松手 取消'**
+  String get chatHoldReleaseToCancel;
+
+  /// No description provided for @chatHoldReleaseToEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'松手 编辑'**
+  String get chatHoldReleaseToEdit;
+
   /// No description provided for @commonCancel.
   ///
   /// In zh, this message translates to:
@@ -55452,6 +55470,12 @@ abstract class L10n {
   /// **'系统识别用不了，可以在语音设置里下载语音模型'**
   String get voiceConfigureEither;
 
+  /// No description provided for @voiceSystemUnavailableIos.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统语音识别暂时用不了，可以改用键盘输入或稍后再试'**
+  String get voiceSystemUnavailableIos;
+
   /// No description provided for @voiceErrorNetworkTimeout.
   ///
   /// In zh, this message translates to:
@@ -55541,6 +55565,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'语音服务不支持查询模型下载进度'**
   String get voiceErrorDownloadEvents;
+
+  /// No description provided for @voiceErrorOnDeviceUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'这台手机的语音识别暂时不可用，请稍后再试'**
+  String get voiceErrorOnDeviceUnavailable;
 
   /// No description provided for @voiceErrorUnknown.
   ///
