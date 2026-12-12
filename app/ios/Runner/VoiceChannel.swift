@@ -179,6 +179,85 @@ final class VoiceChannel: NSObject, FlutterStreamHandler {
 
 // MARK: - The system's recognizer
 
+/// The recognizer's results as one transcript. After a pause of a second or two
+/// the on-device one starts over with only the new words and no final result:
+/// what came before is kept, and the new words go after it.
+private struct Transcript {
+  /// A result this long after the one before follows a pause; revisions of what
+  /// is still being said come closer together.
+  private static let pause: TimeInterval = 1
+
+  /// The segments before the current one.
+  private var done = ""
+  private var current = ""
+  /// The recognizer closed `current`: a final result, or the end-of-utterance
+  /// metadata on one that isn't.
+  private var ended = false
+  private var last = Date.distantPast
+
+  mutating func heard(_ result: SFSpeechRecognitionResult, at time: Date = Date()) -> String {
+    let text = result.bestTranscription.formattedString
+    let ends = result.isFinal || result.speechRecognitionMetadata != nil
+    // Silence keeps the words before it.
+    guard !text.isEmpty else { return Self.join(done, current) }
+    // The same words again: nothing new was said, so the pause goes on and is
+    // measured from the last words, not from this result.
+    if text == current {
+      ended = ends
+      return Self.join(done, text)
+    }
+    if !current.isEmpty, !continues(text, share: 0.5) {
+      if Self.covers(text, Self.join(done, current)) {
+        // The whole transcript again (the service recognizes all of it anew):
+        // it replaces what was kept instead of following it.
+        done = ""
+      } else if ended || time.timeIntervalSince(last) >= Self.pause {
+        // A pause, or the recognizer closing what was said: those words stay.
+        done = Self.join(done, current)
+      }
+    }
+    current = text
+    ended = ends
+    last = time
+    return Self.join(done, text)
+  }
+
+  /// The recording is recognized again from its start: its words come back in
+  /// the new transcript, so nothing of it is kept.
+  mutating func retrying() {
+    done = ""
+    current = ""
+    ended = false
+  }
+
+  /// `text` starts with at least `share` of `current`, ignoring case, spaces and
+  /// punctuation: the same words, revised or going on.
+  private func continues(_ text: String, share: Double) -> Bool {
+    let before = Self.letters(current)
+    let same = before.commonPrefix(with: Self.letters(text)).count
+    return Double(same) >= Double(before.count) * share
+  }
+
+  /// `text` says everything `whole` did, and maybe more.
+  private static func covers(_ text: String, _ whole: String) -> Bool {
+    let all = letters(whole)
+    return !all.isEmpty && letters(text).hasPrefix(all)
+  }
+
+  private static func letters(_ text: String) -> String {
+    text.lowercased().filter { $0.isLetter || $0.isNumber }
+  }
+
+  /// `said` after `before`, spaced apart only where both sides are Latin words.
+  private static func join(_ before: String, _ said: String) -> String {
+    if before.isEmpty { return said }
+    if said.isEmpty { return before }
+    guard let left = before.last, let right = said.first else { return before + said }
+    let word = { (c: Character) in c.isASCII && (c.isLetter || c.isNumber) }
+    return before + ((word(left) || ",.!?;:".contains(left)) && word(right) ? " " : "") + said
+  }
+}
+
 private final class RecognizerSession: VoiceSession {
   let audioFailure = 3
 
@@ -201,6 +280,7 @@ private final class RecognizerSession: VoiceSession {
   private var inputEnded = false
   private var retried = false
   private var over = false
+  private var transcript = Transcript()
 
   init(recognizer: SFSpeechRecognizer, emit: @escaping VoiceEmit) {
     self.recognizer = recognizer
@@ -273,14 +353,14 @@ private final class RecognizerSession: VoiceSession {
   private func heard(_ result: SFSpeechRecognitionResult?, _ error: Error?, attempt: Int) {
     guard !over, attempt == self.attempt else { return }
     if let result, !result.isFinal {
-      return emit(["type": "partial", "text": result.bestTranscription.formattedString])
+      return emit(["type": "partial", "text": transcript.heard(result)])
     }
     // Nothing heard yet, and the phone's own model could not run: the same
     // recording gets one more try off the phone.
     if result == nil, let error, retryOffDevice(error) { return }
     discard()
     if let result {
-      emit(["type": "final", "text": result.bestTranscription.formattedString])
+      emit(["type": "final", "text": transcript.heard(result)])
     } else if let error {
       let ns = error as NSError
       // `raw` and `domain` are for the next report; Dart reads only `code`.
@@ -302,6 +382,9 @@ private final class RecognizerSession: VoiceSession {
     attempt += 1
     task?.cancel()
     task = nil
+    // The recording is recognized again from its start, so what was being said
+    // comes back in the new transcript.
+    transcript.retrying()
     let next = SFSpeechAudioBufferRecognitionRequest()
     next.shouldReportPartialResults = true
     next.requiresOnDeviceRecognition = false
