@@ -46,6 +46,7 @@
 		D5480000000000000000F103 /* PhoneRunnerBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5480000000000000000F101 /* PhoneRunnerBootstrap.swift */; };
 		D5480000000000000000F105 /* IOSPhoneSelfRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5480000000000000000F104 /* IOSPhoneSelfRunner.swift */; };
 		D5480000000000000000F107 /* IOSPhoneSelfRunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5480000000000000000F106 /* IOSPhoneSelfRunnerTests.swift */; };
+		D55000000000000000000703 /* IOSVoiceTranscriptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D55000000000000000000702 /* IOSVoiceTranscriptTests.swift */; };
 		D5480000000000000000E00A /* PhoneRunnerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5480000000000000000E009 /* PhoneRunnerUITests.swift */; };
 		D5480000000000000000E00C /* PhoneRunnerSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = D5480000000000000000E00B /* PhoneRunnerSupport.m */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -182,6 +183,7 @@
 		A08400000000000000000001 /* UnicodeData-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "UnicodeData-LICENSE.txt"; sourceTree = "<group>"; };
 		D55000000000000000000600 /* IOSAudioSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSAudioSessionCoordinator.swift; sourceTree = "<group>"; };
 		D55000000000000000000602 /* IOSAudioSessionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSAudioSessionCoordinatorTests.swift; sourceTree = "<group>"; };
+		D55000000000000000000702 /* IOSVoiceTranscriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSVoiceTranscriptTests.swift; sourceTree = "<group>"; };
 		D55000000000000000000500 /* IOSCompanionVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSCompanionVoice.swift; sourceTree = "<group>"; };
 		D55000000000000000000502 /* IOSCompanionVoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSCompanionVoiceTests.swift; sourceTree = "<group>"; };
 		D55000000000000000000410 /* IOSPhoneResultEnvelopeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSPhoneResultEnvelopeTests.swift; sourceTree = "<group>"; };
@@ -370,6 +372,7 @@
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 				D55000000000000000000602 /* IOSAudioSessionCoordinatorTests.swift */,
 				D55000000000000000000502 /* IOSCompanionVoiceTests.swift */,
+				D55000000000000000000702 /* IOSVoiceTranscriptTests.swift */,
 				D5480000000000000000F106 /* IOSPhoneSelfRunnerTests.swift */,
 				D55000000000000000000402 /* IOSPhoneCoreDeviceTests.swift */,
 				D55000000000000000000410 /* IOSPhoneResultEnvelopeTests.swift */,
@@ -781,6 +784,7 @@
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
 				D55000000000000000000603 /* IOSAudioSessionCoordinatorTests.swift in Sources */,
 				D55000000000000000000503 /* IOSCompanionVoiceTests.swift in Sources */,
+				D55000000000000000000703 /* IOSVoiceTranscriptTests.swift in Sources */,
 				D5480000000000000000F107 /* IOSPhoneSelfRunnerTests.swift in Sources */,
 				D55000000000000000000403 /* IOSPhoneCoreDeviceTests.swift in Sources */,
 				D55000000000000000000411 /* IOSPhoneResultEnvelopeTests.swift in Sources */,

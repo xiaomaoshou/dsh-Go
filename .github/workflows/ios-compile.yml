@@ -525,7 +525,8 @@ jobs:
           suites="IOSPhoneSelfRunnerTests IOSPhonePairingStoreTests IOSPhoneCoreDeviceTests IOSPhoneScreenTests
             IOSPhoneDDIBackgroundTests IOSPhoneOperationTests IOSPhoneApprovalTests IOSPhoneClipboardTests
             IOSPhoneXCTestObservationTests IOSPhoneRPCDispatchTests IOSPhoneTaskConsentTests
-            IOSPhoneResultEnvelopeTests IOSCompanionVoiceTests IOSAudioSessionCoordinatorTests"
+            IOSPhoneResultEnvelopeTests IOSCompanionVoiceTests IOSAudioSessionCoordinatorTests
+            IOSVoiceTranscriptTests"
           only=(); for suite in $suites; do only+=("-only-testing:RunnerTests/$suite"); done
           bundle="$RUNNER_TEMP/swift-contracts.xcresult"
           status=0

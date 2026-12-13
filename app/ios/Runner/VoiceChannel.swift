@@ -182,7 +182,7 @@ final class VoiceChannel: NSObject, FlutterStreamHandler {
 /// The recognizer's results as one transcript. After a pause of a second or two
 /// the on-device one starts over with only the new words and no final result:
 /// what came before is kept, and the new words go after it.
-private struct Transcript {
+struct Transcript {
   /// A result this long after the one before follows a pause; revisions of what
   /// is still being said come closer together.
   private static let pause: TimeInterval = 1
@@ -196,8 +196,14 @@ private struct Transcript {
   private var last = Date.distantPast
 
   mutating func heard(_ result: SFSpeechRecognitionResult, at time: Date = Date()) -> String {
-    let text = result.bestTranscription.formattedString
-    let ends = result.isFinal || result.speechRecognitionMetadata != nil
+    heard(
+      result.bestTranscription.formattedString,
+      ends: result.isFinal || result.speechRecognitionMetadata != nil, at: time)
+  }
+
+  /// [ends] is the recognizer closing what it has heard: a final result, or the
+  /// end-of-utterance metadata on one that isn't.
+  mutating func heard(_ text: String, ends: Bool, at time: Date = Date()) -> String {
     // Silence keeps the words before it.
     guard !text.isEmpty else { return Self.join(done, current) }
     // The same words again: nothing new was said, so the pause goes on and is
@@ -211,6 +217,10 @@ private struct Transcript {
         // The whole transcript again (the service recognizes all of it anew):
         // it replaces what was kept instead of following it.
         done = ""
+      } else if Self.revises(text, current) {
+        // The same words put down differently: the recognizer rewrote what it
+        // had already heard instead of going on. Keeping the old wording would
+        // say every sentence twice.
       } else if ended || time.timeIntervalSince(last) >= Self.pause {
         // A pause, or the recognizer closing what was said: those words stay.
         done = Self.join(done, current)
@@ -242,6 +252,34 @@ private struct Transcript {
   private static func covers(_ text: String, _ whole: String) -> Bool {
     let all = letters(whole)
     return !all.isEmpty && letters(text).hasPrefix(all)
+  }
+
+  /// `text` is `current` heard again with other words: nearly as long, and most
+  /// of the same letters in the same order. Words said after a pause are not.
+  private static func revises(_ text: String, _ current: String) -> Bool {
+    let said = letters(text)
+    let before = letters(current)
+    guard !said.isEmpty, !before.isEmpty else { return false }
+    // Short sayings differ by a letter or two, so length says nothing about them.
+    guard said.count >= 4, before.count >= 4 else { return false }
+    let longer = max(said.count, before.count)
+    guard min(said.count, before.count) >= Int(Double(longer) * 0.7) else { return false }
+    return common(said, before) >= Int(Double(longer) * 0.75)
+  }
+
+  /// The longest run of letters both say, in order.
+  private static func common(_ a: String, _ b: String) -> Int {
+    let left = Array(a)
+    let right = Array(b)
+    var above = [Int](repeating: 0, count: right.count + 1)
+    var row = above
+    for i in 1...left.count {
+      for j in 1...right.count {
+        row[j] = left[i - 1] == right[j - 1] ? above[j - 1] + 1 : max(above[j], row[j - 1])
+      }
+      swap(&above, &row)
+    }
+    return above[right.count]
   }
 
   private static func letters(_ text: String) -> String {
