@@ -75,8 +75,12 @@ void main() {
     // sends them to a setting that does not exist.
     testWidgets('on iOS: no voice model to download, so do not point at one', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      expect(await said(tester, VoiceMode.auto, harmony: false), zh.voiceSystemUnavailableIos);
+      // The framework checks for leaked debug overrides before tearDowns run.
+      try {
+        expect(await said(tester, VoiceMode.auto, harmony: false), zh.voiceSystemUnavailableIos);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 

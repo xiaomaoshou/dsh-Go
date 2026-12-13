@@ -196,7 +196,7 @@ void main() {
     await rig.voice.cancel();
   });
 
-  testWidgets('no engine fallback provides both configuration routes and preserves draft', (tester) async {
+  testWidgets('no engine fallback keeps what was heard and says nothing more', (tester) async {
     final rig = _Rig(carrier: _Carrier(catalog: () => throw const DshTransportException('unavailable')));
     rig.input.text = 'keep';
     await rig.voice.start();
@@ -205,9 +205,11 @@ void main() {
     rig.bridge.emit(const VoiceError(5));
     await _flush(tester);
     expect(rig.voice.phase, VoicePhase.idle);
-    expect(rig.input.text, 'keep');
-    expect(rig.messages.last, contains('系统识别'));
-    expect(rig.messages.last, contains('语音模型'));
+    // Nowhere to fall back to, but the words are already in the draft: they
+    // stay, and a service failure the person can do nothing about is not
+    // reported on top of them.
+    expect(rig.input.text, 'keep temporary');
+    expect(rig.messages, isEmpty);
     expect(rig.bridge.calls.where((s) => s.startsWith('recorder:')), isEmpty);
   });
 
