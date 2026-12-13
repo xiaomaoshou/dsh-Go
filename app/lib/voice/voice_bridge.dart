@@ -73,7 +73,7 @@ final class VoiceError extends VoiceEvent {
   static const language = {12, 13};
 
   /// Explicit cancellation retires the session before the platform can emit ERROR_CLIENT.
-  static bool canFallback(int code) => !{6, 7, 9}.contains(code);
+  static bool canFallback(int code) => !noSpeech.contains(code) && code != permission;
 
   /// The recorder could not open the microphone.
   static const recorderFailed = 100;

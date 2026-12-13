@@ -560,7 +560,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _fallback(int operation, int code) async {
+  Future<void> _fallback(int operation) async {
     _fallbackTried = true;
     _switching = true;
     _engine = null;
@@ -568,9 +568,6 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     _finalTimeout = null;
     unawaited(_events?.cancel());
     _events = null;
-    // Not rolled back yet: with nowhere to fall back to, what was already heard
-    // is all there is, and restoring the draft would throw it away.
-    final heard = _heard;
     _setPhase(VoicePhase.starting);
     try {
       await bridge.cancel();
@@ -584,15 +581,16 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     final target = await _readCatalog(_runClient, _runGeneration);
     if (!_current(operation)) return;
     if (target == null) {
-      // Nowhere to fall back to. What was heard is all there is, so it stays
-      // (iOS has no voice model to download; the message names the failure).
+      // Nowhere to fall back to. What was heard is all there is, so it stays;
+      // iOS has no voice model to download, so there is nothing to offer.
+      final heard = _heard;
       if (heard.trim().isEmpty) {
         _restoreDraft();
       } else if (_apply(heard, provisional: false)) {
         onRecognized?.call();
       }
       _finish();
-      _say(VoiceMessage(heard.trim().isEmpty ? _noRecognizer : voiceErrorText(code), change: true));
+      if (heard.trim().isEmpty) _say(VoiceMessage(_noRecognizer, change: true));
       return;
     }
     _restoreDraft();
@@ -701,11 +699,15 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     // The app holds the microphone permission (checked before starting), so
     // ERROR_INSUFFICIENT_PERMISSIONS here is the service's own: Xiaomi's 小爱
     // without its permissions, a vendor service refusing other apps.
-    if (_engine == VoiceEngine.system &&
+    //
+    // Once the person has let go there is no microphone to fall back to:
+    // restarting the recorder then leaves it running with nobody holding it.
+    if (_phase != VoicePhase.transcribing &&
+        _engine == VoiceEngine.system &&
         _runMode == VoiceMode.auto &&
         !_fallbackTried &&
         (VoiceError.canFallback(code) || code == VoiceError.permission)) {
-      unawaited(_fallback(operation, code));
+      unawaited(_fallback(operation));
       return;
     }
     final heard = _heard;
@@ -715,7 +717,9 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
       if (_apply(heard, provisional: false)) onRecognized?.call();
     }
     _finish();
-    if (!VoiceError.noSpeech.contains(code) || heard.trim().isEmpty) _say(VoiceMessage(voiceErrorText(code)));
+    // A service that fails after the words came through is not the person's
+    // problem: the draft already has what was said, so no error is reported.
+    if (heard.trim().isEmpty) _say(VoiceMessage(voiceErrorText(code)));
   }
 
   void _onEvent(int operation, VoiceEvent event) {

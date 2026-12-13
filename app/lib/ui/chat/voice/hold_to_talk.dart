@@ -1,6 +1,7 @@
-// 按住输入框说话:整屏压暗,中间一个气泡实时显示转写,下面一行「松手 发送」,
-// 底部两颗「取消」「编辑」胶囊。手指往上滑离开输入条之后,胶囊才可以被选;
-// 滑到左边松手是取消,滑到右边松手是编辑,留在中间松手就是发送。
+// 按住输入框说话:整屏压暗,中间一个气泡实时显示转写、下面一行「松手 发送」,
+// 底部一整块发送区,它上沿并排两颗「取消」「编辑」胶囊。手指往上滑离开输入条
+// 之后,胶囊才可以被选;滑到左边松手是取消,滑到右边松手是编辑,留在中间松手
+// 就是发送。
 //
 // 只画,不接手势:手指始终由输入条上那个长按识别器拿着,这里全程 IgnorePointer,
 // 免得浮层自己抢走已经开始的这一次拖动。
@@ -18,7 +19,7 @@ import 'voice_widgets.dart';
 /// 松手时手指停在哪一边。
 enum HoldChoice { none, cancel, edit }
 
-/// 按住说话的浮层:压暗 + 气泡 + 「松手 发送」+ 底部的两颗胶囊。
+/// 按住说话的浮层:压暗 + 气泡 + 「松手 发送」+ 发送区 + 发送区上沿的两颗胶囊。
 class HoldToTalkLayer extends StatelessWidget {
   const HoldToTalkLayer({
     super.key,
@@ -39,28 +40,34 @@ class HoldToTalkLayer extends StatelessWidget {
   /// 滑到了哪一边。
   final ValueListenable<HoldChoice> choice;
 
+  /// 发送区在安全区之上占的高度。
+  static const _sendArea = 120.0;
+
+  /// 胶囊和发送区上沿之间的缝。
+  static const _capsuleGap = 16.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final surfaces = DshSurfaces.of(context);
-    final dark = theme.brightness == Brightness.dark;
     final insets = MediaQuery.paddingOf(context);
     final size = MediaQuery.sizeOf(context);
     final l10n = context.l10n;
+    final panel = insets.bottom + _sendArea;
 
     return Stack(
       children: [
         // 压暗:气泡和胶囊之外的东西都退到后面去。
         Positioned.fill(
           child: IgnorePointer(
-            child: ColoredBox(color: Colors.black.withValues(alpha: dark ? 0.66 : 0.55)),
+            child: ColoredBox(color: Colors.black.withValues(alpha: 0.66)),
           ),
         ),
         Positioned.fill(
           child: IgnorePointer(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(24, insets.top + 24, 24, insets.bottom + 104),
+              padding: EdgeInsets.fromLTRB(24, insets.top + 24, 24, panel + _capsuleGap),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -92,8 +99,9 @@ class HoldToTalkLayer extends StatelessWidget {
                             HoldChoice.none => l10n.chatHoldReleaseToSend,
                           },
                           key: ValueKey(choice),
-                          style: theme.textTheme.labelLarge?.copyWith(
+                          style: theme.textTheme.titleSmall?.copyWith(
                             color: Colors.white.withValues(alpha: 0.82),
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
@@ -104,10 +112,27 @@ class HoldToTalkLayer extends StatelessWidget {
             ),
           ),
         ),
+        // 发送区:手指就停在这块上,松手发送;它也是「取消」「编辑」的落点背景。
+        // 不用玻璃:背后是一层压暗的黑色,模糊出来还是黑色,只有实色才立得住。
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(AppShape.xl)),
+                border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))),
+              ),
+              child: SizedBox(height: panel),
+            ),
+          ),
+        ),
         Positioned(
           left: 16,
           right: 16,
-          bottom: insets.bottom + 20,
+          bottom: panel + _capsuleGap,
           child: IgnorePointer(
             child: ValueListenableBuilder<bool>(
               valueListenable: live,
