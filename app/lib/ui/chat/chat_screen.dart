@@ -1986,6 +1986,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final remoteStatus = local ? null : watchHostStatus(ref, host, showRelayPath: true);
     // The link and the conversation recover separately, even on the same client.
     final linkReady = remoteStatus?.tone == StatusTone.ok;
+    // resync() only pokes the mux, which still holds the client of a dead
+    // link: it reopens the follow on a socket that will never answer. The
+    // sync banner therefore has to restart the link as well.
+    final linkNeedsRestart = !local && !linkReady;
     // The live region reads out what is waiting, or how the turn ended.
     final spoken = approval != null
         ? approvalText(approval)
@@ -2434,6 +2438,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                                   : (
                                                       label: l10n.stateChatSyncRetry,
                                                       onPressed: () {
+                                                        // Without this the tap only
+                                                        // reopens the follow on the
+                                                        // dead client and times out,
+                                                        // which reads as "nothing
+                                                        // happened".
+                                                        if (linkNeedsRestart) {
+                                                          ref.read(remoteConnectionProvider(host).notifier).retry();
+                                                        }
                                                         unawaited(ref.read(chatProvider(sessionId).notifier).resync());
                                                       },
                                                     ),
