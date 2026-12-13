@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../l10n/l10n.dart';
 import '../state/account_state.dart';
 import '../state/connection_state.dart';
 import '../state/settings_state.dart';
@@ -78,6 +79,9 @@ class OpenAiVoiceCloud implements VoiceCloud {
     final request = http.MultipartRequest('POST', Uri.parse('$base/audio/transcriptions'))
       ..fields['model'] = settings.model.trim()
       ..fields['response_format'] = 'json'
+      // Servers that do not infer it default to English (whisper.cpp: `-l en`),
+      // which turns Chinese speech into nonsense instead of a refusal.
+      ..fields['language'] = AppLocale.isEnglish ? 'en' : 'zh'
       ..files.add(http.MultipartFile.fromBytes('file', wav, filename: 'speech.wav'));
     if (settings.key.trim().isNotEmpty) {
       // Never a key in the clear over the network.

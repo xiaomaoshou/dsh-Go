@@ -101,7 +101,7 @@ class VoiceSettingsTile extends ConsumerWidget {
     icon: AppIcons.voice,
     tint: tint,
     spot: SettingsIndex.entry(SettingsPageId.voice),
-    value: Text(voiceModeLabel(context.l10n, wordsForIos ? VoiceMode.system : ref.watch(voiceSettingsProvider))),
+    value: Text(voiceModeLabel(context.l10n, ref.watch(voiceSettingsProvider))),
     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoiceSettingsPage())),
   );
 }
@@ -157,45 +157,50 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           title: l10n.voiceModeSection,
           footer: harmonyLocal ? Text(l10n.harmonyVoiceLocalLine, key: const ValueKey('voice-local-line')) : null,
           children: [
-            if (wordsForIos)
-              SettingsTile(title: voiceModeLabel(l10n, VoiceMode.system), subtitle: l10n.iosVoiceSystemHint),
-            if (!wordsForIos)
-              for (final mode in VoiceMode.values)
-                if (!harmonyLocal || mode != VoiceMode.engine)
-                  Semantics(
-                    checked: selected == mode,
-                    inMutuallyExclusiveGroup: true,
-                    child: SettingsTile(
-                      key: ValueKey('voice-mode-${mode.name}'),
-                      title: voiceModeLabel(l10n, mode),
-                      subtitle: switch (mode) {
-                        VoiceMode.auto => harmonyLocal ? l10n.harmonyVoiceAutoHint : l10n.voiceModeAutoHint,
-                        VoiceMode.deepseek => l10n.voiceModeDeepseekHint,
-                        VoiceMode.system =>
-                          !ohos
-                              ? l10n.voiceModeSystemHint
-                              : chineseOnly
-                              ? l10n.harmonyVoiceSystemHintChinese
-                              : l10n.harmonyVoiceSystemHint,
-                        VoiceMode.engine => l10n.voiceModeEngineHint,
-                        VoiceMode.cloud => l10n.voiceModeCloudHint,
-                      },
-                      trailing: SizedBox.square(
-                        dimension: 32,
-                        child: Icon(selected == mode ? AppIcons.radioOn : AppIcons.radioOff, size: 24),
-                      ),
-                      onTap: () => unawaited(ref.read(voiceSettingsProvider.notifier).setMode(mode)),
+            for (final mode in VoiceMode.values)
+              // The engine's voice model is not offered on iOS (unverified) nor
+              // on HarmonyOS's own engine: that row would point at a setting
+              // that does not exist there.
+              if (!(mode == VoiceMode.engine && (harmonyLocal || wordsForIos)))
+                Semantics(
+                  checked: selected == mode,
+                  inMutuallyExclusiveGroup: true,
+                  child: SettingsTile(
+                    key: ValueKey('voice-mode-${mode.name}'),
+                    title: voiceModeLabel(l10n, mode),
+                    subtitle: switch (mode) {
+                      VoiceMode.auto => harmonyLocal ? l10n.harmonyVoiceAutoHint : l10n.voiceModeAutoHint,
+                      VoiceMode.deepseek => l10n.voiceModeDeepseekHint,
+                      VoiceMode.system =>
+                        !ohos
+                            ? wordsForIos
+                                  ? l10n.iosVoiceSystemHint
+                                  : l10n.voiceModeSystemHint
+                            : chineseOnly
+                            ? l10n.harmonyVoiceSystemHintChinese
+                            : l10n.harmonyVoiceSystemHint,
+                      VoiceMode.engine => l10n.voiceModeEngineHint,
+                      VoiceMode.cloud => l10n.voiceModeCloudHint,
+                    },
+                    trailing: SizedBox.square(
+                      dimension: 32,
+                      child: Icon(selected == mode ? AppIcons.radioOn : AppIcons.radioOff, size: 24),
                     ),
+                    onTap: () => unawaited(ref.read(voiceSettingsProvider.notifier).setMode(mode)),
                   ),
+                ),
           ],
         ),
-        if (!wordsForIos && selected == VoiceMode.cloud) const _CloudAsrForm(),
+        if (selected == VoiceMode.cloud) const _CloudAsrForm(),
+        // iOS: the on-device voice model has never been verified there.
         if (!harmonyLocal && !wordsForIos)
           SettingsSection(
             title: l10n.voiceModelSection,
             footer: Text(l10n.voiceModelFooter),
             children: const [VoiceModelCard()],
           ),
+        // iOS: live captions need `dsh/voice`'s streamingPcm frames, which have
+        // no native implementation there (tooling/ios/CHANNEL_COVERAGE.md:29).
         if (!wordsForIos)
           SettingsSection(
             title: l10n.speechLiveSection,

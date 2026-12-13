@@ -8,6 +8,7 @@ import 'package:dsh_app/state/voice_settings.dart';
 import 'package:dsh_app/state/voice_state.dart';
 import 'package:dsh_app/ui/chat/voice/voice_bridge.dart';
 import 'package:dsh_app/ui/settings/voice_settings_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -196,6 +197,58 @@ void main() {
       });
     }
   }
+
+  group('iOS: the cloud recognizer is offered', () {
+    final zh = lookupL10n(AppLocale.zhCN);
+
+    Future<void> iosPage(WidgetTester tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 4000);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        testApp(
+          const VoiceSettingsPage(),
+          overrides: [
+            operatingSystemProvider.overrideWithValue('ios'),
+            activeHostProvider.overrideWith(() => FixedActiveHost(HostRef.local)),
+            hostsProvider.overrideWith(FixedHosts.new),
+            voiceBridgeProvider.overrideWithValue(
+              FakeVoiceBridge(caps: const VoiceCapabilities(recognizer: true, recorder: true)),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('every mode but the engine is a choice, and the cloud form follows it', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      // The framework checks for leaked debug overrides before tearDowns run.
+      try {
+        await iosPage(tester);
+        expect(find.byKey(const ValueKey('voice-mode-auto')), findsOneWidget);
+        expect(find.byKey(const ValueKey('voice-mode-system')), findsOneWidget);
+        expect(find.byKey(const ValueKey('voice-mode-deepseek')), findsOneWidget);
+        expect(find.byKey(const ValueKey('voice-mode-cloud')), findsOneWidget);
+        // No on-device voice model on iOS: that row would point at a setting
+        // that is not there.
+        expect(find.byKey(const ValueKey('voice-mode-engine')), findsNothing);
+        expect(find.text(zh.iosVoiceSystemHint), findsOneWidget);
+        // Still hidden: the model card and live captions.
+        expect(find.text(zh.voiceModelSection), findsNothing);
+        expect(find.byKey(const ValueKey('live-model-card')), findsNothing);
+        expect(find.byKey(const ValueKey('voice-cloud-form')), findsNothing);
+
+        await tester.ensureVisible(find.byKey(const ValueKey('voice-mode-cloud')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('voice-mode-cloud')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('voice-cloud-form')), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  });
 
   group('the HarmonyOS captions card', () {
     final zh = lookupL10n(AppLocale.zhCN);

@@ -39,7 +39,7 @@ void main() {
     expect(find.byKey(const ValueKey('speech-call-pause')), findsOneWidget);
     expect(find.text(appL10n.voiceModelSection), findsNothing);
     expect(find.text(appL10n.voiceModeEngineHint), findsNothing);
-    expect(find.text(appL10n.voiceModeAutoHint), findsNothing);
+    expect(find.text(appL10n.voiceModeAutoHint), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('Android keeps all of it', (tester) async {
