@@ -208,6 +208,23 @@ void main() {
       expect(relay.probes, 1);
     });
 
+    test('a kick that finds the tunnel dead restarts it', () async {
+      final client = await link.open();
+      relay.probeAnswer = false;
+      link.kick();
+      await Future<void>.delayed(Duration.zero);
+      expect(relay.reconnected, [client]);
+    });
+
+    test('a probe that throws leaves the link as it was', () async {
+      await link.open();
+      relay.probeError = StateError('probe failed');
+      link.kick();
+      await Future<void>.delayed(Duration.zero);
+      expect(relay.reconnected, isEmpty);
+      expect(link.status.isConnected, isTrue);
+    });
+
     test('a version mismatch fails at once; a network change leaves it, 重试 tries again', () async {
       final mismatch = DshRemoteRelayBackend.describe(
         const remote.RemoteFailure('PROTOCOL_MISMATCH', 'Unknown Control frame type.', retryable: false),

@@ -423,9 +423,16 @@ class RelayHostLink implements HostLink, NetworkInspectableHostLink {
   void kick() {
     if (_closed) return;
     if (_status.phase == HostLinkPhase.connected) {
-      // The tunnel's health check would notice a dead network only later.
+      // The tunnel's health check would notice a dead network only later, and a
+      // suspended phone comes back to a socket the network already dropped.
       final client = _client;
-      if (client != null) unawaited(backend.probe(client).then((_) {}, onError: (_) {}));
+      if (client != null) {
+        unawaited(
+          backend.probe(client).then((alive) {
+            if (!alive && identical(client, _client)) backend.reconnect(client);
+          }, onError: (_) {}),
+        );
+      }
     } else if (_status.phase == HostLinkPhase.reconnecting) {
       // Cut the wait short: our retry loop's, the relay client's own, or
       // connect afresh when that client is gone.

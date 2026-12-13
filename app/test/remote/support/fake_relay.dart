@@ -81,10 +81,17 @@ class FakeRelayBackend implements RelayBackend {
   final List<DshClient> reconnected = [];
   int probes = 0;
 
+  /// What [probe] answers: false is a tunnel that no longer carries anything.
+  bool probeAnswer = true;
+
+  /// Thrown by [probe] instead of answering.
+  Object? probeError;
+
   @override
   Future<bool> probe(DshClient client) async {
     probes++;
-    return true;
+    if (probeError case final error?) throw error;
+    return probeAnswer;
   }
 
   /// What [pathOf] reports for every client.
