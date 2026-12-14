@@ -19,6 +19,7 @@ class _Rig {
 
   final FakeVoiceBridge bridge;
   final input = MentionTextController();
+  final focus = FocusNode();
   late final voice = VoiceInputController(
     input: input,
     bridge: bridge,
@@ -30,6 +31,7 @@ class _Rig {
   Future<void> pump(WidgetTester tester) async {
     usePhoneView(tester);
     addTearDown(voice.dispose);
+    addTearDown(focus.dispose);
     await tester.pumpWidget(
       testApp(
         Scaffold(
@@ -45,6 +47,7 @@ class _Rig {
                   onSend: () => sent++,
                   onStop: () {},
                   leading: AttachButton(onPressed: () {}),
+                  focusNode: focus,
                   voice: voice,
                 ),
               ),
@@ -167,6 +170,42 @@ void main() {
     expect(rig.sent, 0);
     expect(rig.input.text, '明天下午三点');
     expect(rig.voice.phase, VoicePhase.idle);
+  });
+
+  testWidgets('a long transcript grows the bubble instead of cutting it off', (tester) async {
+    final rig = _Rig();
+    await rig.pump(tester);
+    final gesture = await _hold(tester);
+
+    final long = '这是一段很长很长的口述内容用来把气泡撑高' * 12;
+    rig.bridge.emit(VoicePartial(long));
+    await _settle(tester);
+
+    final shown = tester.widget<Text>(_inLayer(find.text(long)));
+    expect(shown.maxLines, isNull);
+    expect(shown.overflow, isNull);
+    expect(_inLayer(find.byType(SingleChildScrollView)), findsOneWidget);
+
+    await gesture.up();
+    rig.bridge.emit(VoiceFinal(long));
+    rig.bridge.emit(const VoiceEnd());
+    await _settle(tester);
+  });
+
+  testWidgets('a cursor already in the field keeps its own long press', (tester) async {
+    final rig = _Rig();
+    await rig.pump(tester);
+    rig.focus.requestFocus();
+    await tester.pump();
+
+    final gesture = await _hold(tester);
+    expect(find.byType(HoldToTalkLayer), findsNothing);
+    expect(rig.voice.phase, VoicePhase.idle);
+    expect(rig.bridge.calls, isEmpty);
+
+    await gesture.up();
+    await _settle(tester);
+    expect(rig.sent, 0);
   });
 
   testWidgets('a short press types instead of listening', (tester) async {

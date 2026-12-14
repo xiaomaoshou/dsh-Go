@@ -263,12 +263,17 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
   /// 胶囊可以选之后,手指左右滑这么远才算选中。
   static const _holdPick = 56.0;
 
-  /// 草稿里有字时长按是选字,不归这里。
-  bool _holdAllowsPointer() => widget.voice != null && widget.controller.text.trim().isEmpty;
+  /// 草稿里有字,或者光标已经在框里(点过一下),长按都是选字/粘贴,不归这里。
+  bool _holdAllowsPointer() =>
+      widget.voice != null &&
+      widget.controller.text.trim().isEmpty &&
+      !(widget.focusNode?.hasFocus ?? false);
 
   void _holdStart(LongPressStartDetails details) {
     final voice = widget.voice;
-    if (voice == null || !_holdAllowsPointer() || !voice.available || voice.active || widget.busy) return;
+    // 这道门在按下那一刻就问过了:轻点会先拿到光标,等长按成立时框里已经有
+    // 光标,再问一次必然说不。所以这里不再重问草稿和光标。
+    if (voice == null || !voice.available || voice.active || widget.busy) return;
     if (_holdEntry != null) return;
     _holdSend = false;
     _holdPendingStop = false;
@@ -1393,7 +1398,8 @@ class _FluidKeySwap extends StatelessWidget {
 }
 
 /// Long-press recognizer for hold-to-talk: it only takes a pointer while the draft
-/// is empty, so a press on a draft with text stays with the field's own selection.
+/// is empty and the field has no cursor yet, so a press with words or with a
+/// cursor in the field stays with the field's own selection and paste menu.
 class _HoldRecognizer extends LongPressGestureRecognizer {
   _HoldRecognizer({required this.allowed})
     : super(duration: const Duration(milliseconds: 380));

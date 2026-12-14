@@ -222,7 +222,12 @@ class _Bubble extends StatelessWidget {
                         ),
                       ],
                     )
-                  : Text(text, style: style, maxLines: 8, overflow: TextOverflow.ellipsis),
+                  // 话多就往上长,长到框顶为止;再长就跟着最后一句走,
+                  // 不截断——说的字得看得见。
+                  : SingleChildScrollView(
+                      reverse: true,
+                      child: Text(text, style: style),
+                    ),
             ),
           ),
         );
