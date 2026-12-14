@@ -105,6 +105,14 @@ versionCode = (年 - 2026) × 10^8 + MMDDhhmm      时钟固定按 UTC+8
 6. **内测期间**（`DOWNLOAD_ACCESS=key`）不加 `--github`，见下面「内测通道」。
 7. **验证**：在装着上一版的手机上 设置 → 关于 → 检查更新，走完下载和安装。
 
+## iOS 出包（`iOS compile` 工作流）
+
+推 `main`、`feat/ios-**`、`ios/**` 且动到 `app/`、`packages/`、`tooling/ios/`、`runtime/` 时自动触发；也可以 `workflow_dispatch` 手动跑（`archive_only: true` 只走归档）。产物是 `ios-unsigned-ipa` 里的 `DSH-Go-unsigned.ipa`，保留 14 天，用法见上面「资产约定」。
+
+**不要为了抢 macOS runner 反复 dispatch 再取消。** fork 的 Actions 用量被 GitHub 判定过大时，整个 fork 的工作流会被停掉：手动触发返回 422 `Actions has been disabled for this repository`，push 也不再触发。Settings → Actions → General 的「Allow all actions and reusable workflows」是另一个开关，改它没用；Actions 页顶部会有一条横幅「Workflows are not currently being run on this fork due to the scale of GitHub Actions usage」，登录后点横幅里的启用按钮才恢复。
+
+所以出包只推一次、等它跑完（约 35 分钟，「Archive as for TestFlight」那一步占 20 分钟以上），排队慢就等着，别重排。
+
 ## 内测通道（go.chimneys.ai/beta）
 
 内测包不公开：人凭**密钥**在 `https://go.chimneys.ai/beta` 下载，已装的 App 凭构建时注入的**通道令牌**检查更新、App 内下载。两者分开：群里的密钥可以随时换、随时吊销，已装 App 照常收到更新。服务端是 `services/share-worker`（设计见 `docs/design/sharing.md`），凭据只以文件形式存在发版机器上，放在仓库之外：
