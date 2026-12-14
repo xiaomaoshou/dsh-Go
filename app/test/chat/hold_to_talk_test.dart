@@ -125,17 +125,19 @@ void main() {
     expect(find.text('松手 发送'), findsNothing);
   });
 
-  testWidgets('up then left cancels: the draft stays empty and nothing is sent', (tester) async {
+  testWidgets('sliding onto the cancel capsule cancels, sideways alone does not', (tester) async {
     final rig = _Rig();
     await rig.pump(tester);
     final gesture = await _hold(tester);
     rig.bridge.emit(const VoicePartial('算了'));
     await tester.pump();
 
-    await gesture.moveBy(const Offset(0, -100));
+    // 还停在输入条那一行,只往左挪:手指没到胶囊上,就不该选中。
+    await gesture.moveBy(const Offset(-120, 0));
     await tester.pump();
     expect(find.text('松手 发送'), findsOneWidget);
-    await gesture.moveBy(const Offset(-80, 0));
+
+    await gesture.moveTo(tester.getCenter(_inLayer(find.text('取消'))));
     await tester.pump();
     expect(find.text('松手 取消'), findsOneWidget);
 
@@ -148,16 +150,14 @@ void main() {
     expect(find.text('松手 取消'), findsNothing);
   });
 
-  testWidgets('up then right edits: the words stay in the draft, unsent', (tester) async {
+  testWidgets('sliding onto the edit capsule keeps the words in the draft, unsent', (tester) async {
     final rig = _Rig();
     await rig.pump(tester);
     final gesture = await _hold(tester);
     rig.bridge.emit(const VoicePartial('明天下午三点'));
     await tester.pump();
 
-    await gesture.moveBy(const Offset(0, -100));
-    await tester.pump();
-    await gesture.moveBy(const Offset(80, 0));
+    await gesture.moveTo(tester.getCenter(_inLayer(find.text('编辑'))));
     await tester.pump();
     expect(find.text('松手 编辑'), findsOneWidget);
 

@@ -46,6 +46,17 @@ class HoldToTalkLayer extends StatelessWidget {
   /// 胶囊和发送区上沿之间的缝。
   static const _capsuleGap = 16.0;
 
+  /// 胶囊的高度。
+  static const capsuleHeight = 58.0;
+
+  /// 两颗胶囊在屏幕上的那一条。手指抬到这一条里才算在选,判定和眼睛看到的
+  /// 位置用同一份几何,不另外估一个位移阈值。
+  static Rect capsuleBand(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final bottom = size.height - MediaQuery.paddingOf(context).bottom - _sendArea - _capsuleGap;
+    return Rect.fromLTRB(0, bottom - capsuleHeight, size.width, bottom);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -268,7 +279,7 @@ class _Capsule extends StatelessWidget {
         stadium: true,
         style: armed ? fill.copyWith(fill: tone, fallbackFill: tone) : fill,
         child: SizedBox(
-          height: 58,
+          height: HoldToTalkLayer.capsuleHeight,
           child: Center(
             child: AnimatedDefaultTextStyle(
               duration: AppMotion.of(context, AppMotion.quick),

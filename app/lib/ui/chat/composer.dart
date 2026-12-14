@@ -257,11 +257,8 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
   /// 手指已经滑离输入条够远,两颗胶囊可以选了。
   bool _holdArmed = false;
 
-  /// 手指往上滑这么远,两颗胶囊才可以被选。
-  static const _holdArm = 72.0;
-
-  /// 胶囊可以选之后,手指左右滑这么远才算选中。
-  static const _holdPick = 56.0;
+  /// 两颗胶囊中间那条缝的一半:手指停在这条缝里就不选。
+  static const _holdGapHalf = 8.0;
 
   /// 草稿里有字,或者光标已经在框里(点过一下),长按都是选字/粘贴,不归这里。
   bool _holdAllowsPointer() =>
@@ -288,16 +285,19 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
 
   void _holdMove(LongPressMoveUpdateDetails details) {
     if (_holdEntry == null) return;
-    final offset = details.offsetFromOrigin;
-    if (!_holdArmed && offset.dy <= -_holdArm) {
-      _holdArmed = true;
-      Feel.tick();
-    }
-    final choice = !_holdArmed
+    // 判定照着屏幕上那两颗胶囊的位置来:手指抬到它们那一行才算在选,停在
+    // 左半颗就是取消、右半颗就是编辑,中间那条缝里什么都不选。用位移阈值会
+    // 和眼睛看到的位置对不上——手指还在按钮下面,状态已经变了。
+    final band = HoldToTalkLayer.capsuleBand(Overlay.of(context, rootOverlay: true).context);
+    final at = details.globalPosition;
+    final armed = at.dy <= band.bottom;
+    if (armed && !_holdArmed) Feel.tick();
+    _holdArmed = armed;
+    final choice = !armed
         ? HoldChoice.none
-        : offset.dx <= -_holdPick
+        : at.dx < band.center.dx - _holdGapHalf
         ? HoldChoice.cancel
-        : offset.dx >= _holdPick
+        : at.dx > band.center.dx + _holdGapHalf
         ? HoldChoice.edit
         : HoldChoice.none;
     if (choice == _holdChoice.value) return;
