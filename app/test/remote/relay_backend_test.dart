@@ -13,11 +13,15 @@ import 'support/fake_relay.dart';
 import 'support/wait.dart';
 
 /// Lets a test push relay states after the connect resolved.
-class _StatefulRelay extends FakeRelayBackend {
+class _StatefulRelay extends FakeRelayBackend implements RelayResumeBackend {
   _StatefulRelay() : super(user: sampleRelayUser);
 
   RelayStateCallback? onState;
   int connects = 0;
+  int forgetCalls = 0;
+
+  @override
+  void forgetPathFailures() => forgetCalls++;
 
   @override
   Future<DshClient> connectHost(RelayHost host, {RelayStateCallback? onState}) async {
@@ -200,6 +204,12 @@ void main() {
       relay.onState!(RelayConnectionState.disconnected, null);
       expect(link.status.phase, HostLinkPhase.idle);
       expect(link.currentClient, isNull);
+    });
+
+    test('a kick tells the backend the app resumed or the network changed', () async {
+      await link.open();
+      link.kick();
+      expect(relay.forgetCalls, 1);
     });
 
     test('a connected kick probes the tunnel', () async {

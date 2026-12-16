@@ -21,7 +21,7 @@ import 'network_route.dart';
 ///
 /// [direct] (直连优先) lets connections try LAN / P2P / TURN over
 /// [peerConnector] (flutter_webrtc) before the Server's relay.
-class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayPairingBackend {
+class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayPairingBackend, RelayResumeBackend {
   DshRemoteRelayBackend({
     required SecretStore secrets,
     Object? serverUrl,
@@ -170,6 +170,9 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
   /// Whether a first connect may pin [fingerprint] for [hostId]: only the
   /// exact key the person confirmed.
   bool approves(String hostId, String? fingerprint) => fingerprint != null && _approved[hostId] == fingerprint;
+
+  @override
+  void forgetPathFailures() => account.forgetPathFailures();
 
   @override
   bool reconnect(DshClient client) {

@@ -169,6 +169,12 @@ abstract interface class RelayNetworkBackend {
   Future<RemoteNetworkStatus?> inspectNetwork(DshClient client);
 }
 
+/// Optional: told on a network kick (app resumed, network changed), so a path
+/// that failed while the phone was frozen is not held against the next try.
+abstract interface class RelayResumeBackend {
+  void forgetPathFailures();
+}
+
 /// The relay turned off: nothing to sign in to or connect to.
 class UnavailableRelayBackend implements RelayBackend {
   const UnavailableRelayBackend();
@@ -422,6 +428,7 @@ class RelayHostLink implements HostLink, NetworkInspectableHostLink {
   @override
   void kick() {
     if (_closed) return;
+    if (backend case final RelayResumeBackend resume) resume.forgetPathFailures();
     if (_status.phase == HostLinkPhase.connected) {
       // The tunnel's health check would notice a dead network only later, and a
       // suspended phone comes back to a socket the network already dropped.

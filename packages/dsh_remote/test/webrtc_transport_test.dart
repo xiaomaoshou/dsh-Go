@@ -489,6 +489,20 @@ void main() {
       expect(server.controlRelayFrames, greaterThan(0));
     });
 
+    test('a direct path that died while the app was in the background is tried again', () async {
+      final client = await connect();
+      expect(await client.listSessions(), isEmpty);
+      expect(client.remoteCarrier!.state!.transport, 'lan');
+      // 回到前台/换网:上一次的失败不算在现在这条路头上。
+      account.forgetPathFailures();
+      host.closeRtc();
+      await _eventually(() => host.handshakes.length == 2 && client.remoteCarrier!.state!.transport == 'lan');
+      expect(await client.listSessions(), isEmpty);
+      expect(host.rtcOffers, hasLength(2));
+      expect(network.clients, hasLength(2));
+      expect(client.remoteCarrier!.session!.networkDiagnostics!.fallbackReason, isNull);
+    });
+
     test('after an established direct path fails, Relay attach gets a fresh Noise session', () async {
       server.relayAttach = true;
       final client = await connect();

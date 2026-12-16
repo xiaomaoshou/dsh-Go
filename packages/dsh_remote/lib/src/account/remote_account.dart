@@ -418,6 +418,26 @@ class RemoteAccount {
   /// raw native exception text, SDP or candidate addresses.
   void Function(String reason)? onDirectFallback;
 
+  /// How long after [forgetPathFailures] a link that dies still counts as the
+  /// app's suspension rather than the path itself.
+  static const _resumeGrace = Duration(seconds: 30);
+
+  /// The phone resumed from the background or changed network: the 45-second
+  /// cooldowns on direct and TURN paths from before say nothing about this
+  /// network, and a link that dies within [_resumeGrace] is the suspension
+  /// cutting it, not the path failing.
+  void forgetPathFailures() {
+    _resumedAt = DateTime.now();
+    _directCooldown.clear();
+    _turnCooldown.clear();
+    _networkHints.clear();
+  }
+
+  bool get _justResumed {
+    final at = _resumedAt;
+    return at != null && DateTime.now().difference(at) < _resumeGrace;
+  }
+
   /// Requests bounded history summaries from supporting Hosts. Captured by
   /// [connectHost] for that client's lifetime, including automatic reconnects.
   /// Changing it only affects the next [connectHost], not live streams or
@@ -453,6 +473,7 @@ class RemoteAccount {
   final Map<String, DateTime> _directCooldown = {};
   final Map<String, DateTime> _turnCooldown = {};
   final Map<String, String> _networkHints = {};
+  DateTime? _resumedAt;
   final StreamController<RemoteConnectionState> _connectionStates = StreamController.broadcast();
 
   String get _identityKey => 'dsh_remote.v1.$_scope.identity';
@@ -1337,6 +1358,9 @@ class RemoteAccount {
     unawaited(
       rpc.done.then((reason) {
         if (!reason.retryable || reason.code == 'CLIENT_CLOSED') return;
+        // A link that died right after the app came back was cut by the
+        // suspension, not refused by the path: leave it available.
+        if (_justResumed) return;
         final until = DateTime.now().add(const Duration(seconds: 45));
         switch (transport is WebRtcTransport ? transport.actualMode ?? transport.mode : transport.mode) {
           case RemoteTransportMode.lan || RemoteTransportMode.p2p:
