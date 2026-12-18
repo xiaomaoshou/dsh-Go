@@ -192,6 +192,30 @@ void main() {
     await _settle(tester);
   });
 
+  testWidgets('when the final wording differs, the bubble shows it for a beat before sending', (tester) async {
+    final rig = _Rig();
+    await rig.pump(tester);
+    final gesture = await _hold(tester);
+    rig.bridge.emit(const VoicePartial('明天下午三点'));
+    await _settle(tester);
+
+    await gesture.up();
+    await tester.pump();
+    rig.bridge.emit(const VoiceFinal('明天下午三点。'));
+    rig.bridge.emit(const VoiceEnd());
+    await tester.pump();
+
+    // 最终结果换了说法:气泡先停在最终结果上,还没发出去。
+    expect(rig.sent, 0);
+    expect(find.byType(HoldToTalkLayer), findsOneWidget);
+    expect(_inLayer(find.text('明天下午三点。')), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await _settle(tester);
+    expect(rig.sent, 1);
+    expect(find.byType(HoldToTalkLayer), findsNothing);
+  });
+
   testWidgets('a cursor already in the field keeps its own long press', (tester) async {
     final rig = _Rig();
     await rig.pump(tester);

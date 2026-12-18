@@ -257,6 +257,16 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
   /// 手指已经滑离输入条够远,两颗胶囊可以选了。
   bool _holdArmed = false;
 
+  /// 松手时气泡里显示的字。最终结果改写了它时,气泡多停一下让人看见
+  /// 改成什么了再收,不然发出去的字和刚才看到的不一样。
+  String? _holdShown;
+
+  /// 停在最终结果上的那一下。
+  Timer? _holdLinger;
+
+  /// 最终结果显示多久再收。
+  static const _holdLingerFor = Duration(milliseconds: 400);
+
   /// 两颗胶囊中间那条缝的一半:手指停在这条缝里就不选。
   static const _holdGapHalf = 8.0;
 
@@ -309,6 +319,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
     final voice = widget.voice;
     if (_holdEntry == null || voice == null) return;
     final choice = _holdChoice.value;
+    _holdShown = widget.controller.text;
     _holdLive.value = false;
     _holdArmed = false;
     switch (choice) {
@@ -350,11 +361,24 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
       voice.stop();
       return;
     }
-    if (voice.active) return;
+    if (voice.active || _holdLinger != null) return;
+    final shown = _holdShown;
+    _holdShown = null;
+    // 最终结果是另一个说法:气泡已经换成最终结果了,停一下让人看见再收。
+    if (shown != null && shown != widget.controller.text) {
+      _holdLinger = Timer(_holdLingerFor, () {
+        _holdLinger = null;
+        if (mounted) _closeHold();
+      });
+      return;
+    }
     _closeHold();
   }
 
   void _closeHold() {
+    _holdLinger?.cancel();
+    _holdLinger = null;
+    _holdShown = null;
     final send = _holdSend;
     _holdSend = false;
     _holdLive.value = false;
@@ -609,6 +633,8 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
     _open.dispose();
     _openController.dispose();
     widget.voice?.removeListener(_holdVoiceChanged);
+    _holdLinger?.cancel();
+    _holdLinger = null;
     _dismissHoldLayer();
     _holdLive.dispose();
     _holdLayer.dispose();
